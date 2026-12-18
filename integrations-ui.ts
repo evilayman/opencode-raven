@@ -1,5 +1,5 @@
-import type { Plugin } from "@opencode/plugin/tui"
-import { integrationStatus as STATUS, integrationType, type RavenMcpAction, type RavenIntegration } from "./rpc"
+import type { RavenIntegration, RavenMcpAction, RavenNotice } from "./rpc"
+import { integrationStatus as STATUS, integrationType } from "./presentation"
 
 interface ManagerApi {
   list(): Promise<{ integrations: RavenIntegration[] }>
@@ -7,29 +7,17 @@ interface ManagerApi {
   refresh(id?: string): Promise<unknown>
 }
 
-// Run the platform opener on the TUI's machine, not the background server.
-// Never interpolate an authorization URL into a shell command.
-async function openBrowser(value: string, signal: AbortSignal): Promise<boolean> {
-  try {
-    const url = new URL(value)
-    if (url.username || url.password || (url.protocol !== "https:"
-      && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)))) return false
-    const { execFile } = await import("node:child_process")
-    const windows = process.platform === "win32"
-    const command = windows ? "powershell.exe" : process.platform === "darwin" ? "open" : "xdg-open"
-    const args = windows
-      ? ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:OPENCODE_RAVEN_AUTH_URL"]
-      : [url.href]
-    return await new Promise<boolean>((resolve) => {
-      execFile(command, args, {
-        windowsHide: true, timeout: 10_000, signal,
-        ...(windows ? { env: { ...process.env, OPENCODE_RAVEN_AUTH_URL: url.href } } : {}),
-      }, (error) => resolve(!error))
-    })
-  } catch { return false }
+export interface RavenUI {
+  show(text: string): void | Promise<void>
+  toast(notice: Omit<RavenNotice, "kind">): void
+  alert(title: string, message: string): Promise<unknown>
+  select(title: string, options: { title: string; value: string; description?: string }[], current?: string): Promise<string | undefined>
+  confirm(title: string, message: string, confirm: string, cancel: string): Promise<boolean | undefined>
+  clear(): void
+  openBrowser(value: string): Promise<boolean>
 }
 
-export function createIntegrationManager(ctx: Plugin.Context, api: ManagerApi, signal: AbortSignal) {
+export function createIntegrationManager(ui: RavenUI, api: ManagerApi, signal: AbortSignal) {
   let pending: Promise<void> | undefined
   let showing = false
   const modal = async <T>(show: () => Promise<T>): Promise<T | undefined> => {
@@ -38,13 +26,12 @@ export function createIntegrationManager(ctx: Plugin.Context, api: ManagerApi, s
     try { return await show() }
     finally { showing = false }
   }
-  const alert = (title: string, message: string) => modal(() => ctx.ui.dialog.alert({ title, message }))
-  const select = <T>(title: string, options: { title: string; value: T; description?: string }[], current?: T) =>
-    modal(() => ctx.ui.dialog.select({ title, options, ...(current !== undefined ? { current } : {}) }))
+  const alert = (title: string, message: string) => modal(() => ui.alert(title, message))
+  const select = (...args: Parameters<RavenUI["select"]>) => modal(() => ui.select(...args))
   const stop = () => {
     if (!showing) return
     showing = false
-    ctx.ui.dialog.clear()
+    ui.clear()
   }
   signal.addEventListener("abort", stop, { once: true })
 
@@ -91,26 +78,27 @@ export function createIntegrationManager(ctx: Plugin.Context, api: ManagerApi, s
           await api.refresh(id)
         } else {
           if (action === "logout") {
-            const confirmed = await modal(() => ctx.ui.dialog.confirm({
-              title: `Sign out of ${name}?`, message: "Clear Raven's saved OAuth credentials and close cached connections. This does not revoke the provider's grant.",
-              label: { confirm: "Sign out", cancel: "Keep credentials" },
-            }))
+            const confirmed = await modal(() => ui.confirm(`Sign out of ${name}?`,
+              "Clear Raven's saved OAuth credentials and close cached connections. This does not revoke the provider's grant.",
+              "Sign out", "Keep credentials"))
             if (!confirmed || signal.aborted) continue
           }
+          if (action !== "auth" && action !== "logout" && action !== "enable" && action !== "disable") return false
           const result = await api.action(id, action)
           if (signal.aborted) return
           if (result.authorizationUrl) {
-            const opened = await openBrowser(result.authorizationUrl, signal)
+            const opened = await ui.openBrowser(result.authorizationUrl)
+            if (signal.aborted) return false
             await alert(`Sign in to ${name}`, `${opened ? "Browser opened. Approve access there, then return here for the completion notification." : "Could not open your browser automatically. Open the URL below to sign in."}\n\n${result.text}`)
           } else {
-            ctx.ui.toast.show({ title: "Raven", message: result.text, variant: "info", duration: 3000 })
+            ui.toast({ title: "Raven", message: result.text, variant: "info", duration: 3000 })
             if (action === "enable") await api.refresh(id)
             if (action === "disable") return true
           }
         }
       } catch (error) {
         if (signal.aborted) return
-        ctx.ui.toast.show({ title: "Raven", message: String(error), variant: "error", duration: 6000 })
+        ui.toast({ title: "Raven", message: String(error), variant: "error", duration: 6000 })
       }
     }
   }
@@ -146,7 +134,7 @@ export function createIntegrationManager(ctx: Plugin.Context, api: ManagerApi, s
     open() {
       if (pending) return pending
       pending = run().catch((error) => {
-        if (!signal.aborted) ctx.ui.toast.show({ title: "Raven", message: `Could not load integrations: ${String(error)}`, variant: "error", duration: 6000 })
+        if (!signal.aborted) ui.toast({ title: "Raven", message: `Could not load integrations: ${String(error)}`, variant: "error", duration: 6000 })
       }).finally(() => { pending = undefined })
       return pending
     },

@@ -1,0 +1,6 @@
+id = "opencode-raven"
+name = "Raven"
+version = "2.5.0"
+contract = "1.21"
+description = "Show Raven command results, manage integrations, and receive Raven notifications."
+capabilities = ["server-write"]

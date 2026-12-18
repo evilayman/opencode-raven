@@ -4,7 +4,7 @@ import type { SessionMessageInfo, SessionInfo } from "@opencode/client"
 import { z } from "zod"
 import createRavenRuntime from "./raven-core"
 import { backgroundDelegations } from "./background"
-import { RavenRpc, integrationRefreshArguments, integrationRefreshToast, integrationRefreshingToast, integrationRefreshErrorToast } from "./rpc"
+import { RavenRpc, type RavenNotice, integrationRefreshArguments, integrationRefreshToast, integrationRefreshingToast, integrationRefreshErrorToast } from "./rpc"
 
 type Context = Plugin.Context
 type RequestOptions = NonNullable<Parameters<Context["session"]["get"]>[1]>
@@ -59,7 +59,11 @@ export async function setupRaven(ctx: Context): Promise<Plugin.Cleanup> {
   const location = { directory: ctx.location.directory }
   const agents: Record<string, AgentDefinition> = {}
   const activeSessions = new Set<string>()
-  let emitNotice: (notice: z.infer<typeof RavenRpc.events.notice.schema>) => Promise<void> = async () => {}
+  let emitNotice: (notice: RavenNotice) => Promise<void> = async () => {}
+  // Desktop can be waiting for trust when the server emits its startup notices.
+  // Never retain command output, authorization URLs or session-scoped events.
+  type Startup = "update" | "duplicates" | "model"
+  const startupNotices = new Map<Startup, { notice: RavenNotice; time: number }>()
   let runtime: Runtime | undefined
   let startupTimer: ReturnType<typeof setTimeout> | undefined
   let eventPump: Promise<void> | undefined
@@ -170,9 +174,14 @@ export async function setupRaven(ctx: Context): Promise<Plugin.Cleanup> {
       },
     },
     tui: {
-      async showToast({ body }: { body: { title?: string; message: string; variant?: "info" | "warning"; duration?: number } }) {
+      async showToast({ body, startup }: { body: { title?: string; message: string; variant?: "info" | "warning"; duration?: number }; startup?: Startup }) {
         if (disposed) return
-        await emitNotice({ kind: "toast", ...body })
+        const notice: RavenNotice = { kind: "toast", ...body }
+        if (startup) {
+          notice.startupID = crypto.randomUUID()
+          startupNotices.set(startup, { notice, time: Date.now() })
+        }
+        await emitNotice(notice)
       },
     },
   }
@@ -215,6 +224,9 @@ export async function setupRaven(ctx: Context): Promise<Plugin.Cleanup> {
       return { text: output.parts.map((part) => part.text).join("\n") }
     }
     const rpc = await ctx.rpc.register(RavenRpc, {
+      startupNotices: async () => ({
+        notices: [...startupNotices.values()].filter((item) => Date.now() - item.time < 120_000).map((item) => item.notice),
+      }),
       listIntegrations: async () => raven.listIntegrations(),
       integrationAction: async ({ id, action }) => raven.integrationAction(id, action),
       refreshIntegrations: async ({ id }) => raven.refreshIntegrations(id),
@@ -224,7 +236,8 @@ export async function setupRaven(ctx: Context): Promise<Plugin.Cleanup> {
       refreshMcps: async ({ serverName }) => raven.refreshMcps(serverName),
     })
     registrations.push(rpc)
-    emitNotice = (notice) => rpc.events.emit("notice", notice)
+    // The native Desktop event bridge forwards the payload without the RPC location.
+    emitNotice = (notice) => rpc.events.emit("notice", { ...notice, directory: location.directory })
 
     // Approve Raven's asks at execution time; explicit denials remain final.
     registrations.push(await ctx.permission.hook("evaluate", (event) => {

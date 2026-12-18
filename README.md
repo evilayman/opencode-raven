@@ -31,7 +31,7 @@
 
 ## Install
 
-**Raven 2.4.1 supports OpenCode V2 (2.0.26+).** OpenCode V1 (1.18.29+) remains supported in the same package—no separate plugin is needed.
+**Raven 2.5.0 supports OpenCode V2 (2.0.26+) and adds native Desktop support for 2.6.3.** OpenCode V1 (1.18.29+) remains supported in the same package.
 
 ### OpenCode V2
 
@@ -43,7 +43,7 @@ Or install globally from the CLI:
 opencode plugin add opencode-raven
 ```
 
-Either way, OpenCode manages the plugin configuration and automatically loads Raven's terminal companion—no separate terminal plugin install is needed.
+The package includes Raven's server, terminal UI and Desktop UI. OpenCode loads the terminal companion automatically.
 
 For manual configuration, use the v2 `plugins` key in `opencode.jsonc` instead:
 
@@ -52,6 +52,18 @@ For manual configuration, use the v2 `plugins` key in `opencode.jsonc` instead:
   "plugins": ["opencode-raven"]
 }
 ```
+
+### OpenCode Desktop
+
+Raven targets **native OpenCode Desktop 2.6.3** with its local OpenCode server. Desktop's [GUI plugin API](https://github.com/anomalyco/opencode/blob/v2.6.3/packages/desktop/crates/opencode-plugin-spec/docs/api.md) is experimental. The older Electron app, web client and remote server tabs are outside this integration.
+
+1. Install Raven **globally** as above. Desktop discovers GUI plugins from the global configuration. A project-only entry can load Raven's server without its dialogs.
+2. In Desktop **Settings → Plugins**, review and approve **Raven** if it is awaiting trust. OpenCode Desktop controls this approval. Raven's UI starts automatically once trusted, with no extra Raven setting. Desktop 2.6.3 requires the `server-write` capability for Raven's RPC calls, including reads. Desktop may request approval again after an update.
+3. Open a local project or draft. Run `/raven` for a scrollable, selectable status dialog, or `/raven-integrations` for the searchable MCP and CLI manager. Both are also available in the command palette. `/raven integrations` and `/raven mcp` open the same manager.
+
+The terminal and Desktop use the same Raven configuration, command handlers and integration actions. Commands use RPC without sending a prompt to the model. Refresh progress and results appear as in-app toasts. When Desktop loses focus, important alerts such as sign-in results and setup warnings use OpenCode's system notification preferences. Check the **Agent** and **Errors** preferences if background alerts are missing.
+
+For local development, run `bun install` and `bun run build:gui` before loading the repository directory as a global `file://` plugin. Rebuild after changing the Desktop adapter or shared UI code. `bun pm pack` builds and includes `gui/init.js` automatically.
 
 ### OpenCode V1
 
@@ -173,9 +185,9 @@ On-demand MCPs are different: Raven discovers and calls them internally, so thei
 
 Raven Act starts tool discovery with a short `filter` on `raven_mcp_bridge`'s `list_tools` operation. The bridge matches tool names, titles, and descriptions and returns up to 10 matches with input schemas. If filtering misses the right tool, Raven Act can try different keywords or omit `filter` to retrieve the full catalog. Filtering limits what enters the Act session, not what Raven retrieves from the MCP server or records in its metadata cache.
 
-On OpenCode V2, reopening the TUI triggers a fresh background health and tool-discovery check even if the shared service is still running. This runs once per workspace per TUI launch; returning from sessions or reactivating the plugin does not repeat it. Overlapping attachment checks share the same refresh. Use `/raven mcp refresh [server_name]` to retry manually without restarting the service.
+On OpenCode V2, Raven checks integration health and discovers tools once per workspace in each terminal launch or Desktop window. Returning to a checked workspace skips the startup check. Overlapping checks share the same refresh. Use `/raven mcp refresh [server_name]` to retry manually.
 
-Automatic and manual MCP refreshes use top-right notifications for progress and results, without opening a command dialog or a session tab.
+Automatic and manual MCP refreshes use notifications for progress and results, without opening a command dialog or a session tab.
 
 ## Configuration
 

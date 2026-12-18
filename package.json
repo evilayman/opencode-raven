@@ -1,11 +1,12 @@
 {
   "name": "opencode-raven",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Context-saving search, on-demand MCP routing, and registered CLI execution for OpenCode through focused Raven agents.",
   "main": "./index.ts",
   "exports": {
     ".": "./index.ts",
     "./tui": "./tui.ts",
+    "./gui-experimental": "./gui/plugin.toml",
     "./rpc": "./rpc.ts"
   },
   "types": "./index.ts",
@@ -15,6 +16,10 @@
     "cli.ts",
     "oauth.ts",
     "integrations-ui.ts",
+    "companion.ts",
+    "presentation.ts",
+    "gui/plugin.toml",
+    "gui/init.js",
     "v2.ts",
     "background.ts",
     "tui.ts",
@@ -29,8 +34,10 @@
     "LICENSE"
   ],
   "scripts": {
+    "build:gui": "bun build gui/desktop.ts --target=browser --format=cjs --external=@opencode/plugin --external=@opencode/ui --outfile=gui/init.js",
+    "prepack": "bun run build:gui",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p gui/tsconfig.json"
   },
   "keywords": [
     "opencode",
@@ -73,6 +80,7 @@
   "devDependencies": {
     "@opencode-ai/plugin": "1.18.29",
     "@opencode/plugin": "2.0.26",
+    "@opencode/gui-sdk": "npm:@opencode/plugin@2.6.3",
     "@opencode/theme": "2.0.26",
     "@opentui/core": "0.5.17",
     "@types/bun": "^1.3.14",

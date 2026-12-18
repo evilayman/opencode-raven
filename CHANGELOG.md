@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0
+
+### Added
+- Native OpenCode Desktop 2.6.3 support. Install Raven globally and approve it in Desktop's Plugins settings when prompted. The UI then starts automatically for local projects.
+- Scrollable `/raven` command results and a searchable `/raven-integrations` manager with OAuth sign-in, sign-out, refresh, enable, disable, and integration details.
+- In-app refresh notifications and system alerts for important notices when Desktop loses focus. Desktop can retrieve recent setup, update, and duplicate configuration notices missed while waiting for approval.
+
+### Changed
+- The terminal and Desktop share command handling, integration menus, and refresh messages. Both use the existing Raven configuration and run commands without sending a prompt to the model.
+
 ## 2.4.1
 
 ### Added

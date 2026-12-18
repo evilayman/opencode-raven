@@ -2013,6 +2013,7 @@ Then restart opencode for the model change to take effect. If the task can be co
       const info = await getUpdateInfo()
       if (!info.available || !info.latest) return
       await (client as any).tui?.showToast?.({
+        ...(host === "v2" ? { startup: "update" } : {}),
         body: {
           title: "Raven update available",
           message: `${PACKAGE_NAME} ${info.current} → ${info.latest}. Run /raven update, then restart opencode.`,
@@ -2045,6 +2046,7 @@ Then restart opencode for the model change to take effect. If the task can be co
       if (!duplicateMcpServers.length) return
       const label = duplicateMcpServers.length === 1 ? duplicateMcpServers[0] : `${duplicateMcpServers.length} MCPs`
       await (client as any).tui?.showToast?.({
+        ...(host === "v2" ? { startup: "duplicates" } : {}),
         body: {
           title: "Raven MCP duplicate config",
           message: `${label} configured both globally and on-demand. Prefer one location to avoid duplicate schema/connection behavior.`,
@@ -2062,6 +2064,7 @@ Then restart opencode for the model change to take effect. If the task can be co
       || (!!config.raven_act.model && activeActModel !== config.raven_act.model)
     try {
       await (client as any).tui?.showToast?.({
+        ...(host === "v2" ? { startup: "model" } : {}),
         body: {
           title: updateReady ? "Raven model selected" : "Raven first-time setup",
           message: updateReady
@@ -2903,7 +2906,7 @@ Then restart opencode for the model change to take effect. If the task can be co
       }
       if (mcpFailureToastPending) {
         mcpFailureToastPending = false
-        // The V2 terminal companion owns startup check notifications.
+        // The V2 UI companions own startup check notifications.
         if (host === "v1") {
           void Promise.resolve((client as any).tui?.showToast?.({ body: integrationRefreshingToast() }))
             .then(() => scheduleOnDemandMcpRefresh()).then(async () =>
